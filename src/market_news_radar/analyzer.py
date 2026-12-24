@@ -32,7 +32,7 @@ LLM_BATCH_SIZE = 15
 LLM_MAX_BATCHES = 2
 LLM_MAX_ITEMS = LLM_BATCH_SIZE * LLM_MAX_BATCHES
 LLM_TEMPERATURE = 0.1
-LLM_MAX_TOKENS = 3000
+LLM_MAX_TOKENS = 4096
 
 MAX_TITLE_ZH_CHARS = 38
 MAX_SUMMARY_ZH_CHARS = 140
@@ -552,6 +552,12 @@ class DeepSeekAnalyzer:
             detail = response.text.strip()[:300]
         return self._redact(detail or f"HTTP {response.status_code}")
 
+    def _is_deepseek_target(self) -> bool:
+        return (
+            "deepseek" in self._settings.llm_base_url.lower()
+            or self._settings.llm_model.lower().startswith("deepseek")
+        )
+
     def _call_batch_with_retry(
         self,
         client: httpx.Client,
@@ -564,7 +570,7 @@ class DeepSeekAnalyzer:
             "Authorization": f"Bearer {self._settings.llm_api_key.strip()}",
             "Content-Type": "application/json",
         }
-        request_body = {
+        request_body: dict[str, Any] = {
             "model": self._settings.llm_model,
             "temperature": LLM_TEMPERATURE,
             "max_tokens": LLM_MAX_TOKENS,
@@ -577,6 +583,10 @@ class DeepSeekAnalyzer:
                 },
             ],
         }
+        if self._is_deepseek_target():
+            # DeepSeek-V4/Flash enables thinking by default; disable it so
+            # reasoning_content never consumes max_tokens and leaves content empty.
+            request_body["thinking"] = {"type": "disabled"}
 
         last_error: LLMCallError | None = None
         for attempt in range(2):
@@ -631,7 +641,9 @@ class DeepSeekAnalyzer:
             try:
                 envelope = response.json()
                 choices = envelope["choices"]
-                content = choices[0]["message"]["content"]
+                choice0 = choices[0]
+                finish_reason = choice0.get("finish_reason")
+                content = choice0["message"]["content"]
                 parsed = _extract_and_parse_json(content)
                 return _parse_batch_results(parsed, batch, now_utc=now_utc)
             except (
@@ -641,7 +653,14 @@ class DeepSeekAnalyzer:
                 IndexError,
                 TypeError,
             ) as exc:
-                safe_msg = self._redact(f"Malformed DeepSeek JSON response: {exc}")
+                finish_hint = (
+                    f" (finish_reason={finish_reason})"
+                    if "finish_reason" in locals() and finish_reason
+                    else ""
+                )
+                safe_msg = self._redact(
+                    f"Malformed DeepSeek JSON response{finish_hint}: {exc}"
+                )
                 last_error = LLMCallError(
                     safe_msg,
                     kind=LLMErrorKind.TRANSIENT,

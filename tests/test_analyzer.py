@@ -230,8 +230,9 @@ def test_analyzer_request_payload_headers_and_prompt_contract():
     assert isinstance(body, dict)
     assert body["model"] == "deepseek-flash"
     assert body["temperature"] == 0.1
-    assert body["max_tokens"] == 3000
+    assert body["max_tokens"] == 4096
     assert body["response_format"] == {"type": "json_object"}
+    assert body["thinking"] == {"type": "disabled"}
 
     system_prompt = body["messages"][0]["content"]
     user_prompt = body["messages"][1]["content"]
@@ -683,3 +684,43 @@ def test_analyzer_empty_items_returns_empty_outcome_without_http():
         used_fallback=False,
         llm_error=None,
     )
+
+
+def test_analyzer_omits_deepseek_thinking_flag_for_non_deepseek_providers():
+    captured_body: dict[str, object] = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        captured_body.update(json.loads(req.content.decode("utf-8")))
+        return _chat_response(
+            json.dumps(
+                {
+                    "results": [
+                        {
+                            "index": 0,
+                            "should_push": False,
+                            "grade": "B",
+                            "categories": ["宏观"],
+                            "title_zh": "常规动态",
+                            "summary_zh": "一般动态",
+                            "affected_assets": ["SPY"],
+                            "sentiment": "中性观望",
+                            "logic_zh": "影响有限",
+                            "event_key": "routine-openai",
+                        }
+                    ]
+                }
+            )
+        )
+
+    analyzer = DeepSeekAnalyzer(
+        Settings(
+            llm_api_key="sk-openai",
+            llm_base_url="https://api.openai.com/v1",
+            llm_model="gpt-4o-mini",
+        ),
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    out = analyzer.analyze_candidates([_raw("0", "Routine market news")])
+    assert out.used_fallback is False
+    assert "thinking" not in captured_body
+
