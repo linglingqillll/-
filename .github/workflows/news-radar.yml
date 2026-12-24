@@ -1,0 +1,147 @@
+name: Market News Radar
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run preview only (do not send Feishu cards or update state branch)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-news-radar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install package
+        run: pip install --no-cache-dir .
+
+      - name: Restore state from state branch
+        run: |
+          mkdir -p data
+          git fetch origin state || true
+          BEFORE_HASH=""
+          if git rev-parse --verify origin/state >/dev/null 2>&1 && git show origin/state:radar_state.json > data/radar_state.json 2>/dev/null; then
+            BEFORE_HASH=$(sha256sum data/radar_state.json | awk '{print $1}')
+            echo "Restored radar_state.json from state branch (${BEFORE_HASH:0:12})."
+          else
+            rm -f data/radar_state.json
+            echo "No existing radar_state.json on state branch; starting cold."
+          fi
+          echo "STATE_BEFORE_HASH=${BEFORE_HASH}" >> "$GITHUB_ENV"
+
+      - name: Run Market News Radar
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://api.deepseek.com' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'deepseek-flash' }}
+          MIN_PUSH_GRADE: ${{ vars.MIN_PUSH_GRADE || 'A' }}
+          MAX_AGE_MINUTES: ${{ vars.MAX_AGE_MINUTES || '90' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set +e
+          if [ "${DRY_RUN}" = "true" ]; then
+            python -m market_news_radar run --state-file data/radar_state.json --dry-run
+          else
+            python -m market_news_radar run --state-file data/radar_state.json
+          fi
+          RADAR_EXIT=$?
+          echo "RADAR_EXIT=${RADAR_EXIT}" >> "$GITHUB_ENV"
+          echo "Market News Radar exited with code ${RADAR_EXIT}."
+          exit 0
+
+      - name: Save radar_state.json to orphan state branch
+        if: always() && inputs.dry_run != 'true' && inputs.dry_run != true
+        run: |
+          if [ ! -f data/radar_state.json ]; then
+            echo "No data/radar_state.json produced; skipping state push."
+            exit 0
+          fi
+
+          AFTER_HASH=$(sha256sum data/radar_state.json | awk '{print $1}')
+          if [ "${AFTER_HASH}" = "${STATE_BEFORE_HASH}" ]; then
+            echo "radar_state.json unchanged (${AFTER_HASH:0:12}); skipping state push."
+            exit 0
+          fi
+
+          ORIGIN_URL=$(git remote get-url origin)
+          HEADER_KEY="http.${GITHUB_SERVER_URL}/.extraheader"
+          EXTRA_HEADER=$(git config --get "${HEADER_KEY}" || true)
+
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+          cp data/radar_state.json "${TMP_DIR}/radar_state.json"
+
+          cd "${TMP_DIR}"
+          git init
+          git checkout --orphan state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "${ORIGIN_URL}"
+          if [ -n "${EXTRA_HEADER}" ]; then
+            git config "${HEADER_KEY}" "${EXTRA_HEADER}"
+          fi
+          git add radar_state.json
+          git commit -m "chore(state): update radar_state.json [skip ci]"
+          git push --force origin state
+
+      - name: Keep main branch active (45-day keepalive)
+        if: always()
+        run: |
+          if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            echo "Not inside a git repository; skipping keepalive."
+            exit 0
+          fi
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Current ref is ${GITHUB_REF}, not refs/heads/main; skipping keepalive."
+            exit 0
+          fi
+
+          MAIN_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date -u +%s)
+          AGE_SECONDS=$((NOW_TS - MAIN_COMMIT_TS))
+          KEEPALIVE_THRESHOLD=3888000 # 45 days in seconds
+
+          echo "main HEAD age: ${AGE_SECONDS}s (threshold: ${KEEPALIVE_THRESHOLD}s / 45 days)"
+          if [ "${AGE_SECONDS}" -ge "${KEEPALIVE_THRESHOLD}" ]; then
+            mkdir -p .github
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "chore: keep scheduled workflow active (45-day keepalive) [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "Keepalive not due yet."
+          fi
+
+      - name: Propagate radar exit code
+        if: always()
+        run: |
+          RADAR_EXIT="${RADAR_EXIT:-0}"
+          if [ "${RADAR_EXIT}" -ne 0 ]; then
+            echo "Market News Radar exited with systemic failure code ${RADAR_EXIT} (state already persisted)."
+            exit "$RADAR_EXIT"
+          fi
