@@ -1,0 +1,19 @@
+# Secrets & local runtime state (never commit to public repo!)
+.env
+.env.*
+!.env.example
+data/
+*.local.*
+
+# Virtual environments & caches
+.venv/
+venv/
+.pip-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/

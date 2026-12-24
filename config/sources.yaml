@@ -1,0 +1,148 @@
+sources:
+  # --- Macro (Drives both US Stocks & Crypto) ---
+  - id: fed_speeches
+    name: Federal Reserve Speeches
+    adapter: rss
+    url: https://www.federalreserve.gov/feeds/speeches_and_testimony.xml
+    category: macro
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: fed_press_monetary
+    name: Federal Reserve Monetary Policy
+    adapter: rss
+    url: https://www.federalreserve.gov/feeds/press_monetary.xml
+    category: macro
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: cnbc_economy
+    name: CNBC Economy
+    adapter: rss
+    url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258
+    category: macro
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: cnbc_top
+    name: CNBC Top News
+    adapter: rss
+    url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114
+    category: macro
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: marketwatch_realtime
+    name: MarketWatch Real-time
+    adapter: rss
+    url: https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines
+    category: macro
+    language: en
+    tier: 1
+    is_flash: true
+    enabled: true
+
+  # --- US Stocks (Earnings, Mega-Caps, Market Catalysts) ---
+  - id: cnbc_finance
+    name: CNBC Finance
+    adapter: rss
+    url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664
+    category: us_stock
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: cnbc_earnings
+    name: CNBC Earnings
+    adapter: rss
+    url: https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839135
+    category: us_stock
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: yahoo_finance
+    name: Yahoo Finance
+    adapter: rss
+    url: https://finance.yahoo.com/news/rssindex
+    category: us_stock
+    language: en
+    tier: 2
+    is_flash: false
+    enabled: true
+
+  # --- Crypto (Flashes, Exchanges, ETF / Regulatory / Institutional) ---
+  - id: blockbeats_flash
+    name: BlockBeats 律动快讯
+    adapter: rss
+    url: https://api.theblockbeats.news/v2/rss/newsflash
+    category: crypto
+    language: zh
+    tier: 1
+    is_flash: true
+    enabled: true
+
+  - id: binance_announcements
+    name: Binance Announcements
+    adapter: binance_cms
+    url: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=1&pageSize=20
+    category: crypto
+    language: en
+    tier: 1
+    is_flash: true
+    enabled: true
+    params:
+      catalog_ids: [48, 49, 161]
+
+  - id: coindesk
+    name: CoinDesk
+    adapter: rss
+    url: https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml
+    category: crypto
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: the_block
+    name: The Block
+    adapter: rss
+    url: https://www.theblock.co/rss.xml
+    category: crypto
+    language: en
+    tier: 1
+    is_flash: false
+    enabled: true
+
+  - id: cointelegraph
+    name: Cointelegraph
+    adapter: rss
+    url: https://cointelegraph.com/rss
+    category: crypto
+    language: en
+    tier: 2
+    is_flash: false
+    enabled: true
+
+  # --- Optional Extra Structured Source (auto-skipped if FINNHUB_API_KEY unset) ---
+  - id: finnhub_general
+    name: Finnhub Market News
+    adapter: finnhub
+    url: https://finnhub.io/api/v1/news
+    category: us_stock
+    language: en
+    tier: 2
+    is_flash: false
+    enabled: true
+    params:
+      category: general
