@@ -41,9 +41,9 @@ sources:
     enabled: true
 
   - id: marketwatch_realtime
-    name: MarketWatch Real-time
+    name: MarketWatch Bulletins
     adapter: rss
-    url: https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines
+    url: https://feeds.content.dowjones.io/public/rss/mw_bulletins
     category: macro
     language: en
     tier: 1
@@ -71,10 +71,20 @@ sources:
     is_flash: false
     enabled: true
 
+  - id: seekingalpha_breaking
+    name: Seeking Alpha Breaking
+    adapter: rss
+    url: https://seekingalpha.com/market_currents.xml
+    category: us_stock
+    language: en
+    tier: 1
+    is_flash: true
+    enabled: true
+
   - id: yahoo_finance
     name: Yahoo Finance
     adapter: rss
-    url: https://finance.yahoo.com/news/rssindex
+    url: https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC,%5EIXIC,NVDA,AAPL,MSFT,TSLA,META,AMZN,GOOGL&region=US&lang=en-US
     category: us_stock
     language: en
     tier: 2
@@ -82,10 +92,20 @@ sources:
     enabled: true
 
   # --- Crypto (Flashes, Exchanges, ETF / Regulatory / Institutional) ---
-  - id: blockbeats_flash
-    name: BlockBeats 律动快讯
+  - id: panews_flash
+    name: PANews 实时快讯
     adapter: rss
-    url: https://api.theblockbeats.news/v2/rss/newsflash
+    url: https://www.panewslab.com/zh/rss/newsflash.xml
+    category: crypto
+    language: zh
+    tier: 1
+    is_flash: true
+    enabled: true
+
+  - id: odaily_flash
+    name: Odaily 星球日报快讯
+    adapter: rss
+    url: https://rss.odaily.news/rss/newsflash
     category: crypto
     language: zh
     tier: 1
@@ -113,6 +133,8 @@ sources:
     tier: 1
     is_flash: false
     enabled: true
+    params:
+      user_agent: "MarketNewsRadar/0.1 (+https://github.com/market-news-radar)"
 
   - id: the_block
     name: The Block
@@ -128,6 +150,16 @@ sources:
     name: Cointelegraph
     adapter: rss
     url: https://cointelegraph.com/rss
+    category: crypto
+    language: en
+    tier: 2
+    is_flash: false
+    enabled: true
+
+  - id: decrypt
+    name: Decrypt
+    adapter: rss
+    url: https://decrypt.co/feed
     category: crypto
     language: en
     tier: 2

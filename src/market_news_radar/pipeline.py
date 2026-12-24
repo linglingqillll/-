@@ -586,6 +586,8 @@ def run_pipeline(
 
     # 7. Process analyzed results with strict state-consistency semantics.
     raw_by_id: dict[str, RawNewsItem] = {item.id: item for item in fetch_result.items}
+    for cand in candidates:
+        raw_by_id[cand.id] = cand
 
     # 7a. Mark LLM-dropped items (B/C/duplicates) seen immediately.
     if not dry_run:

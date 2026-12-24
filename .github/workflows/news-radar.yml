@@ -73,7 +73,7 @@ jobs:
           exit 0
 
       - name: Save radar_state.json to orphan state branch
-        if: always() && inputs.dry_run != 'true' && inputs.dry_run != true
+        if: always() && !cancelled() && inputs.dry_run != 'true' && inputs.dry_run != true
         run: |
           if [ ! -f data/radar_state.json ]; then
             echo "No data/radar_state.json produced; skipping state push."
@@ -108,7 +108,7 @@ jobs:
           git push --force origin state
 
       - name: Keep main branch active (45-day keepalive)
-        if: always()
+        if: always() && !cancelled() && inputs.dry_run != 'true' && inputs.dry_run != true
         run: |
           if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             echo "Not inside a git repository; skipping keepalive."

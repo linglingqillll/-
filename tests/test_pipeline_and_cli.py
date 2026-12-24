@@ -1169,3 +1169,116 @@ def test_cli_run_check_sources_all_fail_and_test_feishu_rejection(
     out = capsys.readouterr().out
     assert "leak-check-token-888" not in out
 
+
+def test_cli_unhandled_settings_error_still_redacts_secrets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bad_env = tmp_path / "bad.env"
+    secret_hook = "https://open.feishu.cn/open-apis/bot/v2/hook/invalid-cfg-token-555"
+    bad_env.write_text(
+        f"FEISHU_WEBHOOK_URL={secret_hook}\n"
+        f"LLM_API_KEY=sk-invalid-cfg-555\n"
+        f"MIN_PUSH_GRADE=INVALID_{secret_hook}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("MIN_PUSH_GRADE", raising=False)
+    monkeypatch.delenv("FEISHU_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+    rc = cli_main(["run", "--dry-run", "--env-file", str(bad_env)])
+    assert rc == 1
+    captured = capsys.readouterr()
+    combined = captured.out + captured.err
+    assert "invalid-cfg-token-555" not in combined
+    assert "sk-invalid-cfg-555" not in combined
+
+
+def test_pipeline_preserves_selected_candidate_when_duplicate_url_spans_sources(
+    tmp_path: Path,
+) -> None:
+    now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    state_path = tmp_path / "state.json"
+    _write_warm_state(state_path)
+    shared_url = "https://cnbc.com/shared-story"
+    item_t1 = RawNewsItem(
+        id="same-url-hash",
+        native_id="t1-native",
+        source_id="cnbc_top",
+        source_name="CNBC Top News",
+        source_tier=1,
+        category_hint="macro",
+        title="Fed signals rate pause",
+        summary="body",
+        url=shared_url,
+        published_at=now - timedelta(minutes=5),
+        language="en",
+    )
+    item_t2 = RawNewsItem(
+        id="same-url-hash",
+        native_id="t2-native",
+        source_id="cnbc_economy",
+        source_name="CNBC Economy",
+        source_tier=2,
+        category_hint="macro",
+        title="Fed signals rate pause",
+        summary="body",
+        url=shared_url,
+        published_at=now - timedelta(minutes=5),
+        language="en",
+    )
+
+    class FakeAnalyzer:
+        def analyze_candidates(self, items, recent_event_keys=()):
+            assert len(items) == 1 and items[0].source_id == "cnbc_top"
+            return AnalysisOutcome(
+                analyzed=[
+                    AnalyzedNewsItem(
+                        raw_id="same-url-hash",
+                        should_push=True,
+                        grade="S",
+                        categories=["宏观"],
+                        title_zh="美联储释放暂停加息信号",
+                        summary_zh="事实",
+                        affected_assets=["SPY"],
+                        sentiment="偏利多",
+                        logic_zh="逻辑",
+                        event_key="fed-pause-2026",
+                        source_name="CNBC Top News",
+                        url=shared_url,
+                        published_at=now - timedelta(minutes=5),
+                    )
+                ],
+                dropped_item_ids=[],
+                used_fallback=False,
+                llm_error=None,
+            )
+
+    class FakeFeishu:
+        def send_card(self, card, now_ts=None):
+            pass
+
+    sources = [
+        _mk_source("cnbc_top", "CNBC Top News", tier=1),
+        _mk_source("cnbc_economy", "CNBC Economy", tier=2),
+    ]
+    summary = run_pipeline(
+        Settings(feishu_webhook_url="https://hook"),
+        sources,
+        state_path,
+        now=now,
+        fetch_fn=lambda s, cfg: FetchResult(
+            items=[item_t1, item_t2],
+            succeeded_sources=["cnbc_top", "cnbc_economy"],
+            failed_sources={},
+            skipped_sources=[],
+        ),
+        analyzer=FakeAnalyzer(),
+        feishu=FakeFeishu(),
+        sleep_fn=lambda _: None,
+    )
+    assert summary.exit_code == 0 and summary.cards_sent == 1
+    state, _ = load_state(state_path)
+    assert [e.native_key for e in state.seen] == ["cnbc_top:t1-native"]
+

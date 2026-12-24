@@ -189,6 +189,31 @@ def test_rss_adapter_follows_redirects_and_sends_browser_user_agent() -> None:
     assert "python-httpx" not in ua.lower()
 
 
+def test_rss_adapter_supports_custom_user_agent_param() -> None:
+    seen_ua: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_ua.append(req.headers.get("user-agent", ""))
+        return httpx.Response(
+            200,
+            text="<rss><channel><item><title>CoinDesk Story</title><link>https://coindesk.com/1</link></item></channel></rss>",
+        )
+
+    src = SourceConfig(
+        id="coindesk",
+        name="CoinDesk",
+        adapter="rss",
+        url="https://coindesk.com/rss",
+        category="crypto",
+        language="en",
+        tier=1,
+        params={"user_agent": "MarketNewsRadar/0.1 (+https://github.com/market-news-radar)"},
+    )
+    items = fetch_rss_source(src, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert len(items) == 1
+    assert seen_ua == ["MarketNewsRadar/0.1 (+https://github.com/market-news-radar)"]
+
+
 def test_rss_adapter_raises_on_invalid_non_feed_html_body() -> None:
     transport = httpx.MockTransport(
         lambda req: httpx.Response(200, text="<html><body>Blocked by WAF</body></html>")

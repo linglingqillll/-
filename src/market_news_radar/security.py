@@ -8,6 +8,7 @@ from collections.abc import Iterable
 
 _HOOK_TOKEN_RE = re.compile(r"/hook/([A-Za-z0-9._-]+)")
 REDACTED = "[REDACTED]"
+_EXC_FORMATTER = logging.Formatter()
 
 
 class SecretRedactor:
@@ -52,6 +53,10 @@ class RedactingLogFilter(logging.Filter):
             rendered = str(record.msg)
         record.msg = self._redactor.redact(rendered)
         record.args = None
+        if record.exc_info and not record.exc_text:
+            record.exc_text = _EXC_FORMATTER.formatException(record.exc_info)
         if record.exc_text:
             record.exc_text = self._redactor.redact(record.exc_text)
+        if record.stack_info:
+            record.stack_info = self._redactor.redact(record.stack_info)
         return True

@@ -251,8 +251,14 @@ def _extract_summary(entry: Any) -> str:
 
 def fetch_rss_source(source: SourceConfig, client: httpx.Client) -> list[RawNewsItem]:
     """Fetch and normalize an RSS/Atom feed into canonical RawNewsItem objects."""
+    custom_ua = source.params.get("user_agent")
+    user_agent = (
+        str(custom_ua).strip()
+        if isinstance(custom_ua, str) and custom_ua.strip()
+        else DEFAULT_USER_AGENT
+    )
     headers = {
-        "User-Agent": DEFAULT_USER_AGENT,
+        "User-Agent": user_agent,
         "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
     }
     resp = client.get(source.url, headers=headers, follow_redirects=True)

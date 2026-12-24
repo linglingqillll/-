@@ -6,7 +6,7 @@
 
 ## 核心特性
 
-- **三线精选信源 & 故障隔离**：通过 [`config/sources.yaml`](config/sources.yaml) 声明式管理 Federal Reserve、CNBC、MarketWatch、Yahoo Finance、BlockBeats 律动、Binance 官方公告、CoinDesk、The Block、Cointelegraph（以及可选 Finnhub）；并发抓取，单源超时/失败不阻塞其余信源。
+- **三线精选信源 & 故障隔离**：通过 [`config/sources.yaml`](config/sources.yaml) 声明式管理 Federal Reserve、CNBC、MarketWatch、Seeking Alpha、Yahoo Finance、PANews 实时快讯、Odaily 星球日报快讯、Binance 官方公告、CoinDesk、The Block、Cointelegraph、Decrypt（以及可选 Finnhub）；并发抓取，单源超时/失败不阻塞其余信源。
 - **高信噪比与三层去重**：
   - 严格时效过滤（默认仅处理最近 **90 分钟** 内的热点，支持冷启动防刷屏保护：首次运行最多推最近 60 分钟内最重要的 3 条）。
   - 三层去重：规范化 URL / 原生 ID 精确去重 + 标题相似度（24 小时窗口）近似去重 + LLM 同批次跨源事件聚类与 `event_key` 跨轮去重。

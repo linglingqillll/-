@@ -72,6 +72,37 @@ def load_settings(
     return Settings(**kwargs)
 
 
+_SECRET_ENV_KEYS: tuple[str, ...] = (
+    "LLM_API_KEY",
+    "FEISHU_WEBHOOK_URL",
+    "FEISHU_WEBHOOK_SECRET",
+    "FINNHUB_API_KEY",
+)
+
+
+def extract_raw_secrets(
+    env: Mapping[str, str] | None = None,
+    dotenv_path: Path | None = None,
+) -> list[str]:
+    """Best-effort secret extraction for redaction even when Settings validation fails."""
+    secrets: list[str] = []
+    if dotenv_path is not None:
+        try:
+            parsed = _parse_dotenv(dotenv_path)
+            for key in _SECRET_ENV_KEYS:
+                val = parsed.get(key)
+                if val:
+                    secrets.append(val)
+        except Exception:
+            pass
+    source_env = os.environ if env is None else env
+    for key in _SECRET_ENV_KEYS:
+        val = source_env.get(key)
+        if val:
+            secrets.append(val)
+    return secrets
+
+
 def load_sources(path: Path) -> list[SourceConfig]:
     """Load and validate declarative news source definitions from YAML."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))

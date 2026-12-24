@@ -60,8 +60,11 @@ def test_github_workflow_inputs_env_state_keepalive_and_exit_order():
         i
         for i, s in enumerate(steps)
         if "always()" in str(s.get("if", ""))
+        and "inputs.dry_run != 'true'" in str(s.get("if", ""))
+        and "!cancelled()" in str(s.get("if", ""))
         and ".github/keepalive.txt" in s.get("run", "")
     )
+    assert "!cancelled()" in str(steps[save_idx].get("if", ""))
     final_idx = len(steps) - 1
 
     assert fetch_idx < run_idx < save_idx < keepalive_idx < final_idx

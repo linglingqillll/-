@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from market_news_radar.config import load_settings, load_sources
+from market_news_radar.config import extract_raw_secrets, load_settings, load_sources
 from market_news_radar.feishu import (
     BEIJING_TZ,
     DISCLAIMER,
@@ -372,11 +372,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"Unknown command: {args.command}")
         return 2
     except Exception as exc:
+        env_path = Path(getattr(args, "env_file", DEFAULT_ENV_FILE))
         try:
-            env_path = Path(getattr(args, "env_file", DEFAULT_ENV_FILE))
             settings = load_settings(dotenv_path=env_path)
             redactor = _build_redactor(settings)
         except Exception:
-            redactor = SecretRedactor([])
+            redactor = SecretRedactor(extract_raw_secrets(dotenv_path=env_path))
+        _install_redacting_logging(redactor)
         logger.error("Unhandled error: %s", redactor.redact(f"{type(exc).__name__}: {exc}"))
         return 1
